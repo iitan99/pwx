@@ -42,3 +42,11 @@ jobs:
 
       - name: Run type checks and production builds
         run: pnpm run build
+
+      - name: Upload PWX web production build
+        uses: actions/upload-artifact@v4
+        with:
+          name: pwx-web-production-build
+          path: artifacts/pw-clone/dist/public/
+          if-no-files-found: error
+          retention-days: 14
