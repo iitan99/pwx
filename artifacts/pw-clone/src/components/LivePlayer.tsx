@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { RefreshCw } from "lucide-react";
 import { NetworkPing } from "@/components/NetworkPing";
+import { applyPlaybackRate, PLAYBACK_SPEEDS as SPEEDS } from "@/lib/playbackSpeed";
 
 const ACCENT = "#e53935";       // red accent for LIVE
 const ACCENT_PURPLE = "#5a4bda";
@@ -92,7 +93,6 @@ function LiveBadge({ isAtLive }: { isAtLive: boolean }) {
 /* ── types ───────────────────────────────────────────────────────────────── */
 type Status = "idle" | "loading" | "ready" | "error" | "ended";
 type SettingsPanel = "main" | "speed" | "quality";
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 7];
 
 interface QualityTrack { height: number; bandwidth: number; raw: any }
 
@@ -159,6 +159,7 @@ export function LivePlayer({
   const [qualities, setQualities]     = useState<QualityTrack[]>([]);
   const [activeQuality, setActiveQuality] = useState<number | "auto">("auto");
   const [speed, setSpeed]             = useState(1);
+  const speedRef = useRef(1);
 
   // mobile check
   useEffect(() => {
@@ -459,6 +460,12 @@ export function LivePlayer({
       }, 20000); // Increased from 8s to 20s
     };
     const onCanPlay = () => {
+      const requested = speedRef.current;
+      const actual = applyPlaybackRate(video, requested);
+      if (Math.abs(actual - requested) > 0.01) {
+        speedRef.current = actual;
+        setSpeed(actual);
+      }
       setBuffering(false);
       if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
       stallTimerRef.current = null;
@@ -487,6 +494,16 @@ export function LivePlayer({
     video.addEventListener("volumechange", onVol);
     video.addEventListener("waiting", onWait);
     video.addEventListener("canplay", onCanPlay);
+    const onRateChange = () => {
+      if (video.readyState < HTMLMediaElement.HAVE_METADATA) return;
+      const actual = Number(video.playbackRate);
+      if (Number.isFinite(actual) && actual > 0) {
+        speedRef.current = actual;
+        setSpeed(actual);
+      }
+    };
+    video.addEventListener("ratechange", onRateChange);
+    video.addEventListener("loadedmetadata", onCanPlay);
     video.addEventListener("timeupdate", onTime);
 
     return () => {
@@ -496,6 +513,8 @@ export function LivePlayer({
       video.removeEventListener("waiting", onWait);
       video.removeEventListener("canplay", onCanPlay);
       video.removeEventListener("timeupdate", onTime);
+      video.removeEventListener("loadedmetadata", onCanPlay);
+      video.removeEventListener("ratechange", onRateChange);
     };
   }, [status]);
 
@@ -577,8 +596,9 @@ export function LivePlayer({
   function setVideoSpeed(s: number) {
     const v = videoRef.current;
     if (!v) return;
-    v.playbackRate = s;
-    setSpeed(s);
+    const actual = applyPlaybackRate(v, s);
+    speedRef.current = actual;
+    setSpeed(actual);
     setSettingsPanel("main");
     setShowSettings(false);
   }
