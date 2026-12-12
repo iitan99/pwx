@@ -117,7 +117,8 @@ public class MainActivity extends Activity {
         String path = Uri.decode(requestedPath == null ? "" : requestedPath)
                 .replace('\\', '/');
         while (path.startsWith("/")) path = path.substring(1);
-        if (path.isEmpty() || path.endsWith("/")) path += "index.html";
+        boolean spaFallback = path.isEmpty() || path.endsWith("/");
+        if (spaFallback) path += "index.html";
         if (path.contains("..") || path.indexOf('\\') >= 0) {
             return errorResponse(403, "Forbidden");
         }
@@ -132,7 +133,7 @@ public class MainActivity extends Activity {
             return new WebResourceResponse(mimeType, encoding, stream);
         } catch (IOException missingAsset) {
             // Client-side SPA routes have no corresponding physical file.
-            if (!hasFileExtension(path)) {
+            if (spaFallback || !hasFileExtension(path)) {
                 try {
                     InputStream index = getAssets().open("web/index.html");
                     return new WebResourceResponse("text/html", "UTF-8", index);
