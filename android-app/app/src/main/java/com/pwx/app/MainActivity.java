@@ -8,6 +8,13 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.webkit.WebResourceResponse;
+import androidx.webkit.WebViewAssetLoader;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URLConnection;
+import java.util.Collections;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -28,7 +35,8 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 
 public class MainActivity extends Activity {
-    private static final String HOME_URL = "https://pwx.pages.dev/";
+    private static final String REMOTE_FALLBACK_URL = "https://pwx.pages.dev/";
+    private static final String APP_ASSET_URL = "https://appassets.androidplatform.net/";
     private static final int FILE_CHOOSER_REQUEST = 4101;
     private static final int STORAGE_PERMISSION_REQUEST = 4102;
 
@@ -40,6 +48,8 @@ public class MainActivity extends Activity {
     private int previousSystemUiVisibility;
     private int previousRequestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
     private PendingDownload pendingDownload;
+    private WebViewAssetLoader assetLoader;
+    private boolean bundledFrontendAvailable;
 
     private static final class PendingDownload {
         final String url;
@@ -63,6 +73,14 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.rgb(16, 16, 24));
         getWindow().setSoftInputMode(WindowManagerLayout.ADJUST_RESIZE);
 
+        bundledFrontendAvailable = hasBundledFrontend();
+        if (bundledFrontendAvailable) {
+            assetLoader = new WebViewAssetLoader.Builder()
+                    .setDomain("appassets.androidplatform.net")
+                    .addPathHandler("/", this::serveBundledAsset)
+                    .build();
+        }
+
         root = new FrameLayout(this);
         webView = new WebView(this);
         root.addView(webView, new FrameLayout.LayoutParams(
@@ -74,11 +92,89 @@ public class MainActivity extends Activity {
 
         if (savedInstanceState != null) {
             if (webView.restoreState(savedInstanceState) == null) {
-                webView.loadUrl(HOME_URL);
+                webView.loadUrl(getHomeUrl());
             }
         } else {
             webView.loadUrl(HOME_URL);
         }
+    }
+
+
+    private boolean hasBundledFrontend() {
+        try (InputStream ignored = getAssets().open("web/index.html")) {
+            return true;
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    private String getHomeUrl() {
+        return bundledFrontendAvailable ? APP_ASSET_URL + "index.html" : REMOTE_FALLBACK_URL;
+    }
+
+    /** Serves the source-controlled Vite frontend bundled into this APK. */
+    private WebResourceResponse serveBundledAsset(String requestedPath) {
+        String path = Uri.decode(requestedPath == null ? "" : requestedPath)
+                .replace('\\', '/');
+        while (path.startsWith("/")) path = path.substring(1);
+        if (path.isEmpty() || path.endsWith("/")) path += "index.html";
+        if (path.contains("..") || path.indexOf('\\') >= 0) {
+            return errorResponse(403, "Forbidden");
+        }
+
+        try {
+            InputStream stream = getAssets().open("web/" + path);
+            return new WebResourceResponse(getMimeType(path), null, stream);
+        } catch (IOException missingAsset) {
+            // Client-side SPA routes have no corresponding physical file.
+            if (!hasFileExtension(path)) {
+                try {
+                    InputStream index = getAssets().open("web/index.html");
+                    return new WebResourceResponse("text/html", "UTF-8", index);
+                } catch (IOException missingIndex) {
+                    return errorResponse(404, "Bundled PWX frontend is missing");
+                }
+            }
+            return errorResponse(404, "Asset not found");
+        }
+    }
+
+    private boolean hasFileExtension(String path) {
+        int slash = path.lastIndexOf('/');
+        int dot = path.lastIndexOf('.');
+        return dot > slash;
+    }
+
+    private String getMimeType(String path) {
+        String lower = path.toLowerCase();
+        if (lower.endsWith(".html")) return "text/html";
+        if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript";
+        if (lower.endsWith(".css")) return "text/css";
+        if (lower.endsWith(".json") || lower.endsWith(".map")) return "application/json";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".gif")) return "image/gif";
+        if (lower.endsWith(".ico")) return "image/x-icon";
+        if (lower.endsWith(".woff2")) return "font/woff2";
+        if (lower.endsWith(".woff")) return "font/woff";
+        if (lower.endsWith(".ttf")) return "font/ttf";
+        if (lower.endsWith(".mp4")) return "video/mp4";
+        if (lower.endsWith(".webm")) return "video/webm";
+        if (lower.endsWith(".pdf")) return "application/pdf";
+        String guessed = URLConnection.guessContentTypeFromName(path);
+        return guessed != null ? guessed : "application/octet-stream";
+    }
+
+    private WebResourceResponse errorResponse(int statusCode, String message) {
+        return new WebResourceResponse(
+                "text/plain",
+                "UTF-8",
+                statusCode,
+                statusCode == 403 ? "Forbidden" : "Not Found",
+                Collections.emptyMap(),
+                new ByteArrayInputStream(message.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 
     private void configureWebView() {
@@ -108,6 +204,15 @@ public class MainActivity extends Activity {
         cookies.setAcceptThirdPartyCookies(webView, true);
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (assetLoader != null
+                        && "appassets.androidplatform.net".equals(request.getUrl().getHost())) {
+                    return assetLoader.shouldInterceptRequest(request.getUrl());
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -294,8 +399,8 @@ public class MainActivity extends Activity {
                 + "padding:12px 20px;background:#00ccff;color:#101018;font-weight:700}</style></head>"
                 + "<body><main><h2>PWX is temporarily unavailable</h2>"
                 + "<p>Check your internet connection and try again.</p>"
-                + "<button onclick=\"location.href='" + HOME_URL + "'\">Retry</button></main></body></html>";
-        webView.loadDataWithBaseURL(HOME_URL, html, "text/html", "UTF-8", null);
+                + "<button onclick=\"location.href='" + getHomeUrl() + "'\">Retry</button></main></body></html>";
+        webView.loadDataWithBaseURL(getHomeUrl(), html, "text/html", "UTF-8", null);
     }
 
     private void hideCustomView() {
