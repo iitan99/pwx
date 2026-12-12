@@ -87,7 +87,7 @@ function saveResumeProgress(id: string, time: number, dur: number) {
 interface QualityTrack { height: number; bandwidth: number; raw: any; }
 type Status = "loading" | "decrypting" | "ready" | "error";
 type SettingsPanel = "main" | "speed" | "quality";
-const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6, 7];
 
 export interface DrmPlayerProps {
   batchId: string;
