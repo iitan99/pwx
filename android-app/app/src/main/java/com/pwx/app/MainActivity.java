@@ -109,7 +109,9 @@ public class MainActivity extends Activity {
     }
 
     private String getHomeUrl() {
-        return bundledFrontendAvailable ? APP_ASSET_URL + "index.html" : REMOTE_FALLBACK_URL;
+        // Start at "/" so Wouter applies its root redirect to the real "/pw" home route.
+        // Loading "/index.html" directly makes the client router treat it as an unknown page.
+        return bundledFrontendAvailable ? APP_ASSET_URL : REMOTE_FALLBACK_URL;
     }
 
     /** Serves the source-controlled Vite frontend bundled into this APK. */
