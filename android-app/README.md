@@ -15,3 +15,6 @@ The GitHub Actions workflow `.github/workflows/android-apk.yml` typechecks and b
 - Emulator playback verification covers Android System WebView media playback with a local H.264 test clip. It does not replace testing a real class stream or every external provider on the target tablet.
 
 The APK is debug-signed for direct installation/testing. A future update signed with a different CI debug key may require uninstalling the previous APK before installing the new one.
+## Bundled app startup route
+
+The bundled app must launch at `https://appassets.androidplatform.net/` (the asset-loader origin root), not at `/index.html`. The PWX Wouter router maps `/` to the actual `/pw` home route; starting at `/index.html` is an unmatched client route and displays the 404 page. The Android APK workflow verifies this startup-route contract before building and publishing the APK.
