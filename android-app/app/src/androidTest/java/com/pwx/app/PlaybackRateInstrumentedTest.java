@@ -24,6 +24,21 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Runtime test of playback speed in the same WebView configuration used by PWX APK. */
 @RunWith(AndroidJUnit4.class)
 public final class PlaybackRateInstrumentedTest {
+    public static final class TestBridge {
+        private final CountDownLatch latch;
+        private final AtomicReference<String> result;
+
+        TestBridge(CountDownLatch latch, AtomicReference<String> result) {
+            this.latch = latch;
+            this.result = result;
+        }
+
+        @JavascriptInterface
+        public void finish(String value) {
+            if (result.compareAndSet(null, value)) latch.countDown();
+        }
+    }
+
     @Test
     public void androidWebViewActuallyAdvancesAboveTwoTimesAtSevenTimesRate() throws Exception {
         byte[] fixture;
@@ -40,12 +55,7 @@ public final class PlaybackRateInstrumentedTest {
 
         CountDownLatch resultLatch = new CountDownLatch(1);
         AtomicReference<String> resultJson = new AtomicReference<>();
-        Object bridge = new Object() {
-            @JavascriptInterface
-            public void finish(String value) {
-                if (resultJson.compareAndSet(null, value)) resultLatch.countDown();
-            }
-        };
+        TestBridge bridge = new TestBridge(resultLatch, resultJson);
 
         String html =
                 "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
