@@ -92,7 +92,7 @@ function LiveBadge({ isAtLive }: { isAtLive: boolean }) {
 /* ── types ───────────────────────────────────────────────────────────────── */
 type Status = "idle" | "loading" | "ready" | "error" | "ended";
 type SettingsPanel = "main" | "speed" | "quality";
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 7];
 
 interface QualityTrack { height: number; bandwidth: number; raw: any }
 
