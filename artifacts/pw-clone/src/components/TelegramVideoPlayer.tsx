@@ -26,6 +26,8 @@ import {
   normalizeTelegramParam,
 } from "@/lib/telegramVideoApi";
 
+const PLAYBACK_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6, 7];
+
 export interface TelegramVideoPlayerProps {
   /**
    * Telegram bot URL (e.g. https://t.me/AS_MultiverseRoBot?start=698ad3519549b300a5e1cc6a_6a928fc593ae187d25d4bc13)
@@ -68,6 +70,7 @@ export function TelegramVideoPlayer({
   const [inputUrl, setInputUrl] = useState<string>(defaultTarget);
   const [activeUrl, setActiveUrl] = useState<string>(defaultTarget);
   const [quality, setQuality] = useState<VideoQuality>(initialQuality);
+  const [speed, setSpeed] = useState(1);
 
   const [videoData, setVideoData] = useState<TelegramExtractResponse | null>(null);
   const [playableSrc, setPlayableSrc] = useState<string>("");
@@ -202,9 +205,10 @@ export function TelegramVideoPlayer({
     loadVideoStream(activeUrl, newQuality, true);
   };
 
-  // When new video src is loaded into video tag, restore timestamp and resume
+  // When new video src is loaded into video tag, restore speed, timestamp and resume
   const handleLoadedMetadata = () => {
     if (videoRef.current) {
+      videoRef.current.playbackRate = speed;
       if (savedTimestampRef.current > 0) {
         videoRef.current.currentTime = savedTimestampRef.current;
       }
@@ -221,6 +225,12 @@ export function TelegramVideoPlayer({
     if (inputUrl.trim()) {
       setActiveUrl(inputUrl.trim());
     }
+  };
+
+  const handleSpeedChange = (newSpeed: number) => {
+    if (!PLAYBACK_SPEEDS.includes(newSpeed)) return;
+    if (videoRef.current) videoRef.current.playbackRate = newSpeed;
+    setSpeed(newSpeed);
   };
 
   const nextLower = getNextLowerQuality(quality);
@@ -468,6 +478,25 @@ export function TelegramVideoPlayer({
             />
             <span>Auto-fallback on 404</span>
           </label>
+        </div>
+
+        {/* Playback speed selector */}
+        <div className="flex items-center gap-2 shrink-0">
+          <label htmlFor="telegram-playback-speed" className="text-xs text-zinc-400 font-medium">Speed:</label>
+          <select
+            id="telegram-playback-speed"
+            aria-label="Playback speed"
+            value={speed}
+            onChange={(event) => handleSpeedChange(Number(event.target.value))}
+            disabled={isLoading || !playableSrc}
+            className="bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1 text-xs text-zinc-200 font-mono outline-none focus:border-sky-500 disabled:opacity-50"
+          >
+            {PLAYBACK_SPEEDS.map((value) => (
+              <option key={value} value={value}>
+                {value === 1 ? "Normal" : `${value}×`}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Telegram URL or start_param input bar */}
