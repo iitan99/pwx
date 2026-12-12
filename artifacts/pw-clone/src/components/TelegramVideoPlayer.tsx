@@ -230,7 +230,7 @@ export function TelegramVideoPlayer({
   };
 
   const handleSpeedChange = (newSpeed: number) => {
-    if (!PLAYBACK_SPEEDS.includes(newSpeed)) return;
+    if (!PLAYBACK_SPEEDS.some((supportedSpeed) => supportedSpeed === newSpeed)) return;
     const actual = applyPlaybackRate(videoRef.current, newSpeed);
     speedRef.current = actual;
     setSpeed(actual);
