@@ -95,7 +95,7 @@ public class MainActivity extends Activity {
                 webView.loadUrl(getHomeUrl());
             }
         } else {
-            webView.loadUrl(HOME_URL);
+            webView.loadUrl(getHomeUrl());
         }
     }
 
