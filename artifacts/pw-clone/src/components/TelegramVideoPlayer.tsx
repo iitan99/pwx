@@ -25,8 +25,7 @@ import {
   formatBytes,
   normalizeTelegramParam,
 } from "@/lib/telegramVideoApi";
-
-const PLAYBACK_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6, 7];
+import { applyPlaybackRate, PLAYBACK_SPEEDS } from "@/lib/playbackSpeed";
 
 export interface TelegramVideoPlayerProps {
   /**
@@ -84,6 +83,7 @@ export function TelegramVideoPlayer({
 
   // Video element and playback timestamp tracking across quality changes
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const speedRef = useRef(1);
   const savedTimestampRef = useRef<number>(0);
   const wasPlayingRef = useRef<boolean>(true);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -208,7 +208,9 @@ export function TelegramVideoPlayer({
   // When new video src is loaded into video tag, restore speed, timestamp and resume
   const handleLoadedMetadata = () => {
     if (videoRef.current) {
-      videoRef.current.playbackRate = speed;
+      const actual = applyPlaybackRate(videoRef.current, speedRef.current);
+      speedRef.current = actual;
+      setSpeed(actual);
       if (savedTimestampRef.current > 0) {
         videoRef.current.currentTime = savedTimestampRef.current;
       }
@@ -229,8 +231,9 @@ export function TelegramVideoPlayer({
 
   const handleSpeedChange = (newSpeed: number) => {
     if (!PLAYBACK_SPEEDS.includes(newSpeed)) return;
-    if (videoRef.current) videoRef.current.playbackRate = newSpeed;
-    setSpeed(newSpeed);
+    const actual = applyPlaybackRate(videoRef.current, newSpeed);
+    speedRef.current = actual;
+    setSpeed(actual);
   };
 
   const nextLower = getNextLowerQuality(quality);
@@ -351,6 +354,13 @@ export function TelegramVideoPlayer({
             autoPlay={autoPlay}
             playsInline
             onLoadedMetadata={handleLoadedMetadata}
+            onRateChange={(event) => {
+              const actual = Number(event.currentTarget.playbackRate);
+              if (Number.isFinite(actual) && actual > 0) {
+                speedRef.current = actual;
+                setSpeed(actual);
+              }
+            }}
             className="w-full h-full object-contain outline-none bg-black"
           />
         )}
