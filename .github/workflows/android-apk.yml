@@ -131,30 +131,6 @@ jobs:
           unzip -l "$APK" | grep -Eq 'assets/web/assets/[^ ]+\.js'
           ls -lh "$APK"
 
-      - name: Run 7x playback-rate test in Android System WebView
-        id: android_emulator_test
-        timeout-minutes: 18
-        continue-on-error: true
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: cd android-app && gradle --no-daemon --stacktrace connectedDebugAndroidTest
-
-      - name: Report emulator verification status
-        if: always()
-        run: |
-          if [ "${{ steps.android_emulator_test.outcome }}" = "success" ]; then
-            echo "Android WebView 7x playback test: PASS" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::warning::Android Emulator verification could not complete. APK was built and package-checked; 7x runtime playback has not been certified by this CI run."
-            echo "Android WebView 7x playback test: NOT VERIFIED (emulator provisioning or test failed). The APK build and package checks completed separately." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
       - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
@@ -180,3 +156,28 @@ jobs:
           make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run 7x playback-rate test in Android System WebView
+        id: android_emulator_test
+        timeout-minutes: 18
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: cd android-app && gradle --no-daemon --stacktrace connectedDebugAndroidTest
+
+      - name: Report emulator verification status
+        if: always()
+        run: |
+          if [ "${{ steps.android_emulator_test.outcome }}" = "success" ]; then
+            echo "Android WebView 7x playback test: PASS" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Android Emulator verification could not complete. APK was built and package-checked; 7x runtime playback has not been certified by this CI run."
+            echo "Android WebView 7x playback test: NOT VERIFIED (emulator provisioning or test failed). The APK build and package checks completed separately." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
