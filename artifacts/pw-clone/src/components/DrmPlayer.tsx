@@ -2026,7 +2026,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                       </div>
                     )}
                     {settingsPanel === "speed" && (
-                      <div>
+                      <div className="max-h-[70dvh] overflow-y-auto">
                         <button
                           className="flex items-center gap-2 w-full px-4 py-3 border-none bg-transparent cursor-pointer hover:bg-white/5 transition-colors"
                           style={{ borderBottom: "1px solid rgba(255,255,255,.07)" }}
