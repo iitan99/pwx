@@ -128,7 +128,7 @@ jobs:
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "package: name='com.pwx.app'"
           unzip -l "$APK" | grep -q "assets/web/index.html"
-          unzip -l "$APK" | grep -Eq 'assets/web/assets/[^ ]+\\.js'
+          unzip -l "$APK" | grep -Eq 'assets/web/assets/[^ ]+\.js'
           ls -lh "$APK"
 
       - name: Run 7x playback-rate test in Android System WebView
