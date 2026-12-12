@@ -36,6 +36,7 @@ android {
 
 dependencies {
     implementation("androidx.webkit:webkit:1.13.0")
+    androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
