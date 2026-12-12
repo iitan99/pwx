@@ -1,0 +1,88 @@
+name: Build PWX Android APK
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "android-app/**"
+      - "artifacts/pw-clone/src/components/DrmPlayer.tsx"
+      - "artifacts/pw-clone/src/components/LivePlayer.tsx"
+      - "artifacts/pw-clone/src/components/TelegramVideoPlayer.tsx"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pwx-android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android-apk:
+    name: Verify 7x players and build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout PWX
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Verify 7x playback-rate support in built-in players
+        run: node android-app/scripts/verify-7x-speed.mjs
+
+      - name: Build installable debug APK
+        working-directory: android-app
+        run: gradle --no-daemon --stacktrace assembleDebug
+
+      - name: Verify APK package and file
+        working-directory: android-app
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "package: name='com.pwx.app'"
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pwx-android-tablet-apk
+          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish direct APK download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pwx-android-build-${{ github.run_number }}
+          name: PWX Android APK #${{ github.run_number }}
+          body: |
+            PWX Android website app.
+
+            The app opens the existing PWX website at https://pwx.pages.dev/.
+            An internet connection is required. The 7x source check covers the built-in DRM, Live and Telegram video players; embedded third-party players remain subject to their provider's controls.
+
+            This is a debug-signed APK for direct installation and testing.
+          files: android-app/app/build/outputs/apk/debug/app-debug.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
