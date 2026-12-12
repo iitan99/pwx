@@ -1026,7 +1026,7 @@ export function LivePlayer({
                       </div>
                     )}
                     {settingsPanel === "speed" && (
-                      <div className="flex flex-col py-2">
+                      <div className="flex flex-col py-2 max-h-[70dvh] overflow-y-auto">
                         <button className="flex items-center gap-2 px-4 py-2 text-sm text-white/60 hover:bg-white/8 cursor-pointer"
                           onClick={() => setSettingsPanel("main")}>
                           ‹ <span>Speed</span>
