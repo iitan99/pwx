@@ -3,6 +3,7 @@ import { RefreshCw, ArrowDownToLine, ExternalLink, Play, Tv, Bot } from "lucide-
 import { HLSDownloader, DownloadProgress } from "@/lib/hlsDownloader";
 import { apiUrl } from "@/lib/apiUrl";
 import { NetworkPing } from "@/components/NetworkPing";
+import { applyPlaybackRate, PLAYBACK_SPEEDS as SPEEDS } from "@/lib/playbackSpeed";
 import { TelegramVideoPlayer } from "@/components/TelegramVideoPlayer";
 import { fetchTelegramVideo, buildTelegramUrl } from "@/lib/telegramVideoApi";
 
@@ -87,7 +88,6 @@ function saveResumeProgress(id: string, time: number, dur: number) {
 interface QualityTrack { height: number; bandwidth: number; raw: any; }
 type Status = "loading" | "decrypting" | "ready" | "error";
 type SettingsPanel = "main" | "speed" | "quality";
-const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6, 7];
 
 export interface DrmPlayerProps {
   batchId: string;
@@ -216,6 +216,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const speedRef = useRef(1);
   const [fullscreen, setFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
@@ -1039,7 +1040,15 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
     const video = videoRef.current;
     if (!video) return;
     const onTime = () => setCurrentTime(video.currentTime);
-    const onDur = () => setDuration(video.duration);
+    const onDur = () => {
+      setDuration(video.duration);
+      const requested = speedRef.current;
+      const actual = applyPlaybackRate(video, requested);
+      if (Math.abs(actual - requested) > 0.01) {
+        speedRef.current = actual;
+        setSpeed(actual);
+      }
+    };
     const onPlay = () => { setPlaying(true); setBuffering(false); };
     const onPause = () => setPlaying(false);
     const onVol = () => { setVolume(video.volume); setMuted(video.muted); };
@@ -1059,6 +1068,12 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
       }, 30000);
     };
     const onCanPlay = () => {
+      const requested = speedRef.current;
+      const actual = applyPlaybackRate(video, requested);
+      if (Math.abs(actual - requested) > 0.01) {
+        speedRef.current = actual;
+        setSpeed(actual);
+      }
       setBuffering(false);
       if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
       stallTimerRef.current = null;
@@ -1071,6 +1086,17 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
     video.addEventListener("volumechange", onVol);
     video.addEventListener("progress", onProgress);
     video.addEventListener("waiting", onWait);
+    const onRateChange = () => {
+      // Ignore source-reset events before metadata; reapply the saved rate at
+      // loadedmetadata/canplay instead of accidentally replacing it with 1x.
+      if (video.readyState < HTMLMediaElement.HAVE_METADATA) return;
+      const actual = Number(video.playbackRate);
+      if (Number.isFinite(actual) && actual > 0) {
+        speedRef.current = actual;
+        setSpeed(actual);
+      }
+    };
+    video.addEventListener("ratechange", onRateChange);
     video.addEventListener("canplay", onCanPlay);
     return () => {
       video.removeEventListener("timeupdate", onTime);
@@ -1082,6 +1108,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
       video.removeEventListener("progress", onProgress);
       video.removeEventListener("waiting", onWait);
       video.removeEventListener("canplay", onCanPlay);
+      video.removeEventListener("ratechange", onRateChange);
     };
   }, [status, childId, scheduleRecovery]);
 
@@ -1187,8 +1214,9 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
   function setVideoSpeed(s: number) {
     const v = videoRef.current;
     if (!v) return;
-    v.playbackRate = s;
-    setSpeed(s);
+    const actual = applyPlaybackRate(v, s);
+    speedRef.current = actual;
+    setSpeed(actual);
     setSettingsPanel("main");
     setShowSettings(false);
   }
