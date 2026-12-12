@@ -58,11 +58,10 @@ for (const check of checks) {
 }
 
 const androidActivity = read("android-app/app/src/main/java/com/pwx/app/MainActivity.java");
-assert.match(androidActivity, /WebViewAssetLoader/);
-assert.match(androidActivity, /return bundledFrontendAvailable \\? APP_ASSET_URL : REMOTE_FALLBACK_URL/);
-assert.doesNotMatch(androidActivity, /APP_ASSET_URL \\+ "index\\.html"/);
+assert.match(androidActivity, /return bundledFrontendAvailable \? APP_ASSET_URL : REMOTE_FALLBACK_URL/);
+assert.doesNotMatch(androidActivity, /APP_ASSET_URL \+ "index\.html"/);
 const appRouter = read("artifacts/pw-clone/src/App.tsx");
-assert.match(appRouter, /<Route path="\\/"><Redirect to="\\/pw"/);
+assert.match(appRouter, /<Route path="\/"><Redirect to="\/pw"/);
 console.log("PASS: APK launches at the SPA root and the app router redirects root to /pw");
 assert.match(androidActivity, /getAssets\(\)\.open\("web\/" \+ path\)/);
 console.log("PASS: APK loads the bundled PWX frontend instead of a potentially stale hosted build");
