@@ -124,7 +124,12 @@ public class MainActivity extends Activity {
 
         try {
             InputStream stream = getAssets().open("web/" + path);
-            return new WebResourceResponse(getMimeType(path), null, stream);
+            String mimeType = getMimeType(path);
+            String encoding = mimeType.startsWith("text/")
+                    || mimeType.contains("javascript")
+                    || mimeType.contains("json")
+                    || mimeType.contains("svg+xml") ? "UTF-8" : null;
+            return new WebResourceResponse(mimeType, encoding, stream);
         } catch (IOException missingAsset) {
             // Client-side SPA routes have no corresponding physical file.
             if (!hasFileExtension(path)) {
