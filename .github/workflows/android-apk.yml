@@ -118,11 +118,13 @@ jobs:
           unzip -l "$TEST_APK" | grep -q "pwx-speed-test.mp4"
           shasum -a 256 "$APP_APK" "$TEST_APK"
           ls -lh "$APP_APK" "$TEST_APK"
-          mkdir -p pwx-apks
-          cp "$APP_APK" pwx-apks/app-debug.apk
-          cp "$TEST_APK" pwx-apks/app-debug-androidTest.apk
-          test -s pwx-apks/app-debug.apk
-          test -s pwx-apks/app-debug-androidTest.apk
+          # This step runs from android-app/, but the artifact upload runs from the repository root.
+          mkdir -p ../pwx-apks
+          cp "$APP_APK" ../pwx-apks/app-debug.apk
+          cp "$TEST_APK" ../pwx-apks/app-debug-androidTest.apk
+          test -s ../pwx-apks/app-debug.apk
+          test -s ../pwx-apks/app-debug-androidTest.apk
+          test "$(find ../pwx-apks -maxdepth 1 -type f -name '*.apk' | wc -l | tr -d ' ')" = "2"
 
       - name: Upload APKs for hardware-accelerated runtime test
         uses: actions/upload-artifact@v7
