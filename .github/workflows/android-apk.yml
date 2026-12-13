@@ -159,7 +159,7 @@ jobs:
 
       - name: Run 7x playback-rate test in Android System WebView
         id: android_emulator_test
-        timeout-minutes: 18
+        timeout-minutes: 25
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -169,7 +169,11 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-boot-timeout: 1200
           script: cd android-app && gradle --no-daemon --stacktrace connectedDebugAndroidTest
+        env:
+          # GitHub's Linux hosted VM has no KVM; explicitly enable Android Emulator's TCG mode.
+          ANDROID_I_WANT_MY_TCG: "yes"
 
       - name: Report emulator verification status
         if: always()
