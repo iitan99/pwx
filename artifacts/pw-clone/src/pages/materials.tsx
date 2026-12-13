@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { Layout } from "@/components/layout";
 import { motion, AnimatePresence } from "framer-motion";
+import { apiUrl } from "@/lib/apiUrl";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,7 +27,6 @@ interface BreadcrumbEntry {
 }
 
 async function fetchDriveItems(folderId: string): Promise<DriveItem[]> {
-  const { apiUrl } = await import("@/lib/apiUrl");
   const url = apiUrl(`/api/drive/files?folderId=${encodeURIComponent(folderId)}`);
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Drive API error: ${res.status}`);
