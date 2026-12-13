@@ -8,7 +8,6 @@ on:
       - "android-app/**"
       - "artifacts/pw-clone/src/**"
       - "artifacts/pw-clone/vite.config.ts"
-      - "artifacts/pw-clone/src/lib/playbackSpeed.ts"
       - "artifacts/pw-clone/package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -23,12 +22,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-android-apk:
-    name: Build bundled PWX APK and require Android WebView 7x verification
-    # Use an Intel macOS runner so the x86_64 Android Emulator can use
-    # Hypervisor.framework instead of unsupported nested virtualization/TCG.
-    runs-on: macos-15-intel
-    timeout-minutes: 70
+  build-apk:
+    name: Build PWX frontend, Android APK and instrumentation APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
 
     steps:
       - name: Checkout PWX
@@ -54,7 +51,7 @@ jobs:
           VITE_API_URL: https://apipwx.pwxstudy.site
         run: pnpm run build
 
-      - name: Bundle current PWX website into the Android app
+      - name: Bundle current PWX website into Android assets
         run: |
           test -s artifacts/pw-clone/dist/public/index.html
           rm -rf android-app/app/src/main/assets/web
@@ -77,7 +74,78 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android SDK and emulator packages
+      - name: Install Android build SDK packages
+        run: |
+          sdkmanager --install "cmdline-tools;latest"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          yes | sdkmanager --licenses
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Verify shared 7x player code and bundled app routing
+        run: node android-app/scripts/verify-7x-speed.mjs
+
+      - name: Generate short H.264 playback fixture
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          mkdir -p android-app/app/src/androidTest/assets
+          ffmpeg -hide_banner -loglevel error \
+            -f lavfi -i "color=c=blue:s=160x90:r=30:d=25" \
+            -an -c:v libx264 -preset ultrafast -crf 32 \
+            -pix_fmt yuv420p -movflags +faststart -y \
+            android-app/app/src/androidTest/assets/pwx-speed-test.mp4
+          test -s android-app/app/src/androidTest/assets/pwx-speed-test.mp4
+
+      - name: Assemble application and Android instrumentation APKs
+        working-directory: android-app
+        run: gradle --no-daemon --stacktrace assembleDebug assembleDebugAndroidTest
+
+      - name: Verify installable APKs and bundled test media
+        working-directory: android-app
+        run: |
+          APP_APK="app/build/outputs/apk/debug/app-debug.apk"
+          TEST_APK="app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+          test -s "$APP_APK"
+          test -s "$TEST_APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APP_APK" | grep "package: name='com.pwx.app'"
+          unzip -l "$APP_APK" | grep -q "assets/web/index.html"
+          unzip -l "$APP_APK" | grep -Eq 'assets/web/assets/[^ ]+\.js'
+          unzip -l "$TEST_APK" | grep -q "pwx-speed-test.mp4"
+          shasum -a 256 "$APP_APK" "$TEST_APK"
+          ls -lh "$APP_APK" "$TEST_APK"
+
+      - name: Upload APKs for hardware-accelerated runtime test
+        uses: actions/upload-artifact@v7
+        with:
+          name: pwx-android-test-bundle
+          path: |
+            android-app/app/build/outputs/apk/debug/app-debug.apk
+            android-app/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  verify-7x:
+    name: Verify real 7x media-time progression in Android System WebView
+    needs: build-apk
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+
+    steps:
+      - name: Download APKs built on Linux
+        uses: actions/download-artifact@v8
+        with:
+          name: pwx-android-test-bundle
+          path: pwx-apks
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android Emulator packages
         run: |
           sdkmanager --install "cmdline-tools;latest"
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
@@ -91,26 +159,8 @@ jobs:
           test -x "$ANDROID_HOME/emulator/emulator"
           "$ANDROID_HOME/emulator/emulator" -version
 
-      - name: Verify shared 7x player code and bundled app routing
-        run: node android-app/scripts/verify-7x-speed.mjs
-
-      - name: Generate short H.264 playback fixture
-        run: |
-          if ! command -v ffmpeg >/dev/null 2>&1; then
-            brew install ffmpeg
-          fi
-          mkdir -p android-app/app/src/androidTest/assets
-          ffmpeg -hide_banner -loglevel error \
-            -f lavfi -i "color=c=blue:s=160x90:r=30:d=25" \
-            -an -c:v libx264 -preset ultrafast -crf 32 \
-            -pix_fmt yuv420p -movflags +faststart -y \
-            android-app/app/src/androidTest/assets/pwx-speed-test.mp4
-          test -s android-app/app/src/androidTest/assets/pwx-speed-test.mp4
-
-      # This is a REQUIRED gate. No APK artifact or Release is uploaded until
-      # Android System WebView reads back 7x and its media clock advances above 2x.
-      - name: Run required 7x playback-rate test in Android System WebView
-        id: android_emulator_test
+      # This required gate must pass before the Publish job can run.
+      - name: Run 7x instrumentation test on hardware-accelerated Android Emulator
         timeout-minutes: 35
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -127,31 +177,39 @@ jobs:
           script: |
             set -euo pipefail
             adb devices -l
-            adb -s emulator-5554 get-state
+            test "$(adb -s emulator-5554 get-state)" = "device"
             test "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = "1"
-            cd android-app
-            gradle --no-daemon --stacktrace connectedDebugAndroidTest
+            adb install -r pwx-apks/app-debug.apk
+            adb install -r pwx-apks/app-debug-androidTest.apk
+            test_output="$(adb shell am instrument -w -r -e class com.pwx.app.PlaybackRateInstrumentedTest com.pwx.app.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tr -d '\r')"
+            printf '%s\n' "$test_output"
+            printf '%s\n' "$test_output" | grep -Eq 'OK \([1-9][0-9]* test[s]?\)'
 
-      - name: Build installable debug APK after 7x test passes
-        working-directory: android-app
-        run: gradle --no-daemon --stacktrace assembleDebug
+  publish-apk:
+    name: Publish APK only after required 7x verification passes
+    needs:
+      - build-apk
+      - verify-7x
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
 
-      - name: Verify APK package and bundled frontend
-        working-directory: android-app
+    steps:
+      - name: Download verified APK
+        uses: actions/download-artifact@v8
+        with:
+          name: pwx-android-test-bundle
+          path: pwx-apks
+
+      - name: Verify release APK exists
         run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "package: name='com.pwx.app'"
-          unzip -l "$APK" | grep -q "assets/web/index.html"
-          unzip -l "$APK" | grep -Eq 'assets/web/assets/[^ ]+\.js'
-          ls -lh "$APK"
-          shasum -a 256 "$APK"
+          test -s pwx-apks/app-debug.apk
+          sha256sum pwx-apks/app-debug.apk
 
       - name: Upload verified APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: pwx-android-tablet-apk
-          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          path: pwx-apks/app-debug.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -163,12 +221,12 @@ jobs:
           body: |
             PWX Android app with the current frontend bundled directly from this repository commit.
 
-            The APK is published only after the required Android System WebView playback test passes at 7x and the package/bundled-frontend checks pass.
+            This APK is published only after the required Android System WebView instrumentation test passes at 7x and confirms actual media-time progression above a 2x cap.
 
             Third-party embedded providers and real account-specific streams may have provider-imposed playback limits and still require device testing.
 
             Debug-signed APK for direct installation/testing.
-          files: android-app/app/build/outputs/apk/debug/app-debug.apk
+          files: pwx-apks/app-debug.apk
           make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
