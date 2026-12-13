@@ -3,41 +3,45 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { LoadingBar } from "@/components/loading-bar";
-import DevToolsBlocked from "@/pages/devtools-blocked";
+const DevToolsBlocked = lazy(() => import("@/pages/devtools-blocked"));
 import { NotificationBanner } from "@/components/notification-banner";
 import { MaintenanceGate } from "@/components/maintenance-gate";
 import { getStoredAccessKey, verifyAccessKey } from "@/lib/access-key";
 import { useAccessGateSetting } from "@/hooks/useAdmin";
 import { initializePwApi } from "@/lib/pwApiStore";
 
-// Pages
-import Home from "@/pages/home";
-import Batch from "@/pages/batch";
-import Subject from "@/pages/subject";
-import Topic from "@/pages/topic";
-import Watch from "@/pages/watch";
-import LiveWatch from "@/pages/live-watch";
-import ScheduleWatch from "@/pages/schedule-watch";
-import Materials from "@/pages/materials";
-import Schedule from "@/pages/schedule";
-import { MyMixList, MyMixDetail } from "@/pages/my-mix";
-import DppQuiz from "@/pages/dpp-quiz";
-import BatchCalendar from "@/pages/batch-calendar";
-import RevisionPage from "@/pages/revision";
-import Dashboard from "@/pages/dashboard";
-import NotFound from "@/pages/not-found";
-import AiGirl from "@/components/ai-girl/AiGirl";
-import AdminPanel from "@/pages/admin";
-// New: key-system pages
-import AccessPage from "@/pages/access";
-import VerifyPage from "@/pages/verify";
-import DownloadVerifyPage from "@/pages/download-verify";
-import InfinitePractice from "@/pages/infinite-practice";
-import InfinitePracticeHub from "@/pages/infinite-practice-hub";
-import TelegramPlayerPage from "@/pages/telegram-player";
+// Route pages are lazy-loaded to keep the initial tablet/mobile payload small.
+const Home = lazy(() => import("@/pages/home"));
+const Batch = lazy(() => import("@/pages/batch"));
+const Subject = lazy(() => import("@/pages/subject"));
+const Topic = lazy(() => import("@/pages/topic"));
+const Watch = lazy(() => import("@/pages/watch"));
+const LiveWatch = lazy(() => import("@/pages/live-watch"));
+const ScheduleWatch = lazy(() => import("@/pages/schedule-watch"));
+const Materials = lazy(() => import("@/pages/materials"));
+const Schedule = lazy(() => import("@/pages/schedule"));
+const MyMixList = lazy(() =>
+  import("@/pages/my-mix").then((module) => ({ default: module.MyMixList })),
+);
+const MyMixDetail = lazy(() =>
+  import("@/pages/my-mix").then((module) => ({ default: module.MyMixDetail })),
+);
+const DppQuiz = lazy(() => import("@/pages/dpp-quiz"));
+const BatchCalendar = lazy(() => import("@/pages/batch-calendar"));
+const RevisionPage = lazy(() => import("@/pages/revision"));
+const Dashboard = lazy(() => import("@/pages/dashboard"));
+const NotFound = lazy(() => import("@/pages/not-found"));
+const AiGirl = lazy(() => import("@/components/ai-girl/AiGirl"));
+const AdminPanel = lazy(() => import("@/pages/admin"));
+const AccessPage = lazy(() => import("@/pages/access"));
+const VerifyPage = lazy(() => import("@/pages/verify"));
+const DownloadVerifyPage = lazy(() => import("@/pages/download-verify"));
+const InfinitePractice = lazy(() => import("@/pages/infinite-practice"));
+const InfinitePracticeHub = lazy(() => import("@/pages/infinite-practice-hub"));
+const TelegramPlayerPage = lazy(() => import("@/pages/telegram-player"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -113,6 +117,18 @@ function AccessGate({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function RouteLoadingFallback() {
+  return (
+    <div
+      className="min-h-screen bg-[#0a0a0f] flex items-center justify-center"
+      role="status"
+      aria-label="Loading page"
+    >
+      <div className="w-8 h-8 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
+    </div>
+  );
+}
+
 function Router() {
   const [location] = useLocation();
 
@@ -122,7 +138,9 @@ function Router() {
     <>
       <ScrollToTop />
       {isAdmin ? (
-        <AdminPanel />
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <AdminPanel />
+        </Suspense>
       ) : (
         <MaintenanceGate>
           <AccessGate>
@@ -136,7 +154,8 @@ function Router() {
                 transition={{ duration: 0.12, ease: "easeOut" }}
                 style={{ position: "absolute", inset: 0, minHeight: "100dvh" }}
               >
-                <Switch>
+                <Suspense fallback={<RouteLoadingFallback />}>
+                  <Switch>
                   <Route path="/"><Redirect to="/pw" /></Route>
                   <Route path="/access" component={AccessPage} />
                   <Route path="/verify" component={VerifyPage} />
@@ -162,11 +181,16 @@ function Router() {
                   <Route path="/dpp-quiz" component={DppQuiz} />
                   <Route path="/revision" component={RevisionPage} />
                   <Route path="/dashboard" component={Dashboard} />
-                  <Route component={NotFound} />
-                </Switch>
+                    <Route component={NotFound} />
+                  </Switch>
+                </Suspense>
               </motion.div>
             </AnimatePresence>
-            {location !== "/watch" && location !== "/schedule-watch" && location !== "/live-watch" && <AiGirl />}
+            {location !== "/watch" && location !== "/schedule-watch" && location !== "/live-watch" && (
+              <Suspense fallback={null}>
+                <AiGirl />
+              </Suspense>
+            )}
           </AccessGate>
         </MaintenanceGate>
       )}
@@ -209,7 +233,9 @@ function App() {
           </WouterRouter>
           <Toaster />
           {dtState.detected && (
-            <DevToolsBlocked strikes={dtState.strikes} onDismiss={dismiss} />
+            <Suspense fallback={null}>
+              <DevToolsBlocked strikes={dtState.strikes} onDismiss={dismiss} />
+            </Suspense>
           )}
         </TooltipProvider>
       </AppInit>
