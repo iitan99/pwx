@@ -6,9 +6,8 @@ on:
       - main
     paths:
       - "android-app/**"
-      - "artifacts/pw-clone/src/components/DrmPlayer.tsx"
-      - "artifacts/pw-clone/src/components/LivePlayer.tsx"
-      - "artifacts/pw-clone/src/components/TelegramVideoPlayer.tsx"
+      - "artifacts/pw-clone/src/**"
+      - "artifacts/pw-clone/vite.config.ts"
       - "artifacts/pw-clone/src/lib/playbackSpeed.ts"
       - "artifacts/pw-clone/package.json"
       - "pnpm-lock.yaml"
