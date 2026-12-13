@@ -185,6 +185,88 @@ public class MainActivity extends Activity {
                 new ByteArrayInputStream(message.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 
+    /**
+     * Keeps normal web URLs inside PWX and safely hands off app-specific links.
+     * An intent:// redirect may contain a browser_fallback_url; opening that
+     * fallback in this WebView avoids the misleading "No app can open this link"
+     * failure when the target app is not installed on the tablet.
+     */
+    private boolean handleNavigation(WebView view, Uri uri) {
+        if (uri == null) return true;
+
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
+        if ("http".equals(scheme) || "https".equals(scheme)) {
+            // Preserve PWX routes, authentication redirects, video embeds and back navigation.
+            return false;
+        }
+
+        if ("intent".equals(scheme)) {
+            return handleIntentNavigation(view, uri.toString());
+        }
+
+        // Never forward executable or local-resource schemes to another application.
+        if ("javascript".equals(scheme) || "data".equals(scheme)
+                || "file".equals(scheme) || "content".equals(scheme)
+                || "blob".equals(scheme)) {
+            Toast.makeText(this, "This link type is not supported.", Toast.LENGTH_LONG).show();
+            return true;
+        }
+
+        try {
+            Intent externalIntent = new Intent(Intent.ACTION_VIEW, uri);
+            externalIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(externalIntent);
+        } catch (ActivityNotFoundException | SecurityException noHandler) {
+            Toast.makeText(this,
+                    "The required app is not installed, and this link has no web fallback.",
+                    Toast.LENGTH_LONG).show();
+        }
+        return true;
+    }
+
+    private boolean handleIntentNavigation(WebView view, String rawUrl) {
+        String fallbackUrl = null;
+        Uri intentData = null;
+
+        try {
+            Intent externalIntent = Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME);
+            fallbackUrl = externalIntent.getStringExtra("browser_fallback_url");
+            intentData = externalIntent.getData();
+
+            // Do not allow an untrusted URL to launch an explicit activity component.
+            externalIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+            externalIntent.setComponent(null);
+            externalIntent.setSelector(null);
+
+            try {
+                startActivity(externalIntent);
+                return true;
+            } catch (ActivityNotFoundException | SecurityException noHandler) {
+                // Continue to the validated HTTPS/HTTP browser fallback below.
+            }
+        } catch (Exception malformedIntentUrl) {
+            // Malformed intent links are handled by the same safe fallback path.
+        }
+
+        if (isHttpUrl(fallbackUrl)) {
+            view.loadUrl(fallbackUrl);
+        } else if (intentData != null && isHttpUrl(intentData.toString())) {
+            view.loadUrl(intentData.toString());
+        } else {
+            Toast.makeText(this,
+                    "The linked app is unavailable and this link provides no browser fallback.",
+                    Toast.LENGTH_LONG).show();
+        }
+        return true;
+    }
+
+    private boolean isHttpUrl(String value) {
+        if (value == null || value.trim().isEmpty()) return false;
+        Uri parsed = Uri.parse(value);
+        String scheme = parsed.getScheme();
+        return "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
+    }
+
     private void configureWebView() {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -223,21 +305,13 @@ public class MainActivity extends Activity {
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri uri = request.getUrl();
-                String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
+                return handleNavigation(view, request.getUrl());
+            }
 
-                if ("http".equals(scheme) || "https".equals(scheme)) {
-                    // Keep web navigation in the same WebView so PWX routes,
-                    // login redirects, video embeds and back navigation continue to work.
-                    return false;
-                }
-
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                } catch (ActivityNotFoundException ignored) {
-                    Toast.makeText(MainActivity.this, "No app can open this link.", Toast.LENGTH_SHORT).show();
-                }
-                return true;
+            @Override
+            @SuppressWarnings("deprecation")
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return handleNavigation(view, Uri.parse(url));
             }
 
             @Override
