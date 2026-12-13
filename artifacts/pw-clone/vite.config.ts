@@ -41,6 +41,11 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    // The standalone HLS and Shaka engines are lazy player dependencies.
+    // Their raw files exceed Vite's default 500 kB threshold but gzip to
+    // about 162 kB and 252 kB respectively; keep the limit above those
+    // intentionally separate chunks while route-level splitting caps app code.
+    chunkSizeWarningLimit: 850,
   },
   server: {
     port,
