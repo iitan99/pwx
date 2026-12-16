@@ -146,7 +146,7 @@ function useAllTopics(batchId: string, subjectId: string) {
     }
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const isLoadingMore = !done && (isLoading || fetchPage > 1);
+  const isLoadingMore = !done && !isError && (isLoading || fetchPage > 1);
 
   return { allTopics, isLoading: isLoading && allTopics.length === 0, isLoadingMore, isError, error, done, refetch };
 }
@@ -461,6 +461,20 @@ export default function Subject() {
             <div className="flex items-center gap-3 py-4 text-sm text-muted-foreground">
               <div className="w-4 h-4 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
               Loading more topics…
+            </div>
+          )}
+
+          {isError && allTopics.length > 0 && (
+            <div
+              className="flex items-center justify-between gap-3 py-4 text-sm text-destructive"
+              role="alert"
+            >
+              <span>
+                {error instanceof Error ? error.message : "Some topics could not be loaded."}
+              </span>
+              <Button onClick={() => refetch()} variant="outline" size="sm">
+                Retry
+              </Button>
             </div>
           )}
         </div>
