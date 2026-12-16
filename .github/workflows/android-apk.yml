@@ -7,6 +7,7 @@ on:
     paths:
       - "android-app/**"
       - "artifacts/pw-clone/src/**"
+      - "artifacts/api-server/src/**"
       - "artifacts/pw-clone/vite.config.ts"
       - "artifacts/pw-clone/package.json"
       - "pnpm-lock.yaml"
