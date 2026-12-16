@@ -348,11 +348,30 @@ export function useTopics(batchId: string, subjectId: string, page: number) {
   return useQuery({
     queryKey: ["topics", batchId, subjectId, page],
     queryFn: async () => {
-      const res = await fetch(`${API_BASE}/v2/batches/${batchId}/subject/${subjectId}/topics?page=${page}`);
-      if (!res.ok) throw new Error("Failed to fetch topics");
-      return res.json() as Promise<{ success: boolean; data: Topic[]; paginate: TopicsPaginate }>;
+      const params = new URLSearchParams({
+        batchId,
+        subjectId,
+        page: String(page),
+      });
+      // Route topic requests through PWX's own API server. This keeps browser
+      // and Android WebView clients independent of upstream worker CORS rules.
+      const res = await fetch(apiUrl(`/api/pw-topics?${params.toString()}`), {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(15000),
+      });
+      const payload = await res.json().catch(() => null) as
+        | { success?: boolean; data?: Topic[]; paginate?: TopicsPaginate; error?: string }
+        | null;
+      if (!res.ok || !payload || payload.success === false || !Array.isArray(payload.data)) {
+        const message = payload?.error || `Topics request failed (HTTP ${res.status}).`;
+        throw new Error(message);
+      }
+      return payload as { success: boolean; data: Topic[]; paginate: TopicsPaginate };
     },
     enabled: !!batchId && !!subjectId,
+    retry: 2,
+    retryDelay: attempt => Math.min(1000 * (attempt + 1), 3000),
+    refetchOnReconnect: true,
     staleTime: MIN * 15,
     gcTime: MIN * 60,
   });
