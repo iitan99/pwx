@@ -88,6 +88,70 @@ proxyRouter.get("/pw-topics", async (req, res) => {
   }
 });
 
+proxyRouter.get("/pw-topic-contents", async (req, res) => {
+  const batchId = typeof req.query.batchId === "string" ? req.query.batchId.trim() : "";
+  const subjectId = typeof req.query.subjectId === "string" ? req.query.subjectId.trim() : "";
+  const topicId = typeof req.query.topicId === "string" ? req.query.topicId.trim() : "";
+  const contentType = typeof req.query.contentType === "string" ? req.query.contentType : "";
+  const page = Number(typeof req.query.page === "string" ? req.query.page : "1");
+
+  const validId = (value: string) =>
+    value.length > 0 && value.length <= 128 && /^[A-Za-z0-9_-]+$/.test(value);
+
+  if (!validId(batchId) || !validId(subjectId) || !validId(topicId)) {
+    res.status(400).json({ success: false, error: "Invalid batch, subject or topic identifier." });
+    return;
+  }
+  if (!["videos", "notes", "DppNotes"].includes(contentType)) {
+    res.status(400).json({ success: false, error: "Invalid topic content type." });
+    return;
+  }
+  if (!Number.isInteger(page) || page < 1 || page > 50) {
+    res.status(400).json({ success: false, error: "Invalid content page number." });
+    return;
+  }
+
+  try {
+    const pwApi = (await getPwApiUrl()).replace(/\/+$/, "");
+    const upstreamUrl =
+      \`\${pwApi}/v2/batches/\${encodeURIComponent(batchId)}/subject/\${encodeURIComponent(subjectId)}/contents?page=\${page}&contentType=\${encodeURIComponent(contentType)}&tag=\${encodeURIComponent(topicId)}\`;
+    const upstream = await fetch(upstreamUrl, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "Mozilla/5.0 (compatible; PWX/1.0; topic content)",
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+    const payload: any = await upstream.json().catch(() => null);
+
+    if (!upstream.ok) {
+      res.status(upstream.status >= 400 && upstream.status < 500 ? upstream.status : 502).json({
+        success: false,
+        error: \`Topic content service returned HTTP \${upstream.status}.\`,
+      });
+      return;
+    }
+    if (!payload || payload.success === false || !Array.isArray(payload.data)) {
+      res.status(502).json({
+        success: false,
+        error: "Topic content service returned an invalid response.",
+      });
+      return;
+    }
+
+    res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=60");
+    res.json(payload);
+  } catch (error: any) {
+    const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+    req.log.error({ err: error, batchId, subjectId, topicId, contentType, page }, "PW topic content proxy failed");
+    res.status(timedOut ? 504 : 502).json({
+      success: false,
+      error: timedOut ? "Topic content service timed out. Please retry." : "Topic content service is temporarily unavailable.",
+    });
+  }
+});
+
+
 const DEFAULT_PWMARCO_URL = "https://web.pwmarco.xyz";
 let cachedPwMarcoUrl = DEFAULT_PWMARCO_URL;
 let cachedPwMarcoAt = 0;
