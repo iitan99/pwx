@@ -114,7 +114,7 @@ proxyRouter.get("/pw-topic-contents", async (req, res) => {
   try {
     const pwApi = (await getPwApiUrl()).replace(/\/+$/, "");
     const upstreamUrl =
-      \`\${pwApi}/v2/batches/\${encodeURIComponent(batchId)}/subject/\${encodeURIComponent(subjectId)}/contents?page=\${page}&contentType=\${encodeURIComponent(contentType)}&tag=\${encodeURIComponent(topicId)}\`;
+      `${pwApi}/v2/batches/${encodeURIComponent(batchId)}/subject/${encodeURIComponent(subjectId)}/contents?page=${page}&contentType=${encodeURIComponent(contentType)}&tag=${encodeURIComponent(topicId)}`;
     const upstream = await fetch(upstreamUrl, {
       headers: {
         Accept: "application/json",
@@ -127,7 +127,7 @@ proxyRouter.get("/pw-topic-contents", async (req, res) => {
     if (!upstream.ok) {
       res.status(upstream.status >= 400 && upstream.status < 500 ? upstream.status : 502).json({
         success: false,
-        error: \`Topic content service returned HTTP \${upstream.status}.\`,
+        error: `Topic content service returned HTTP ${upstream.status}.`,
       });
       return;
     }
