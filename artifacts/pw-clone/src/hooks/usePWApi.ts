@@ -387,10 +387,24 @@ export function useTopicContents(
   return useQuery({
     queryKey: ["topicContents", batchId, subjectId, topicId, contentType, page],
     queryFn: async () => {
-      const url = `${API_BASE}/v2/batches/${batchId}/subject/${subjectId}/contents?page=${page}&contentType=${contentType}&tag=${topicId}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`Failed to fetch ${contentType}`);
-      return res.json() as Promise<{ success: boolean; data: ContentItem[] }>;
+      const params = new URLSearchParams({
+        batchId,
+        subjectId,
+        topicId,
+        contentType,
+        page: String(page),
+      });
+      const res = await fetch(apiUrl(`/api/pw-topic-contents?${params.toString()}`), {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(18000),
+      });
+      const payload = await res.json().catch(() => null) as
+        | { success?: boolean; data?: ContentItem[]; error?: string }
+        | null;
+      if (!res.ok || !payload || payload.success === false || !Array.isArray(payload.data)) {
+        throw new Error(payload?.error || `Failed to fetch ${contentType} (HTTP ${res.status}).`);
+      }
+      return payload as { success: boolean; data: ContentItem[] };
     },
     enabled: !!batchId && !!subjectId && !!topicId,
     staleTime: MIN * 15,
