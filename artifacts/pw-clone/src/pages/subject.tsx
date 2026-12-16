@@ -126,7 +126,7 @@ function useAllTopics(batchId: string, subjectId: string) {
     seenIds.current = new Set();
   }, [batchId, subjectId]);
 
-  const { data, isLoading, isError, refetch } = useTopics(batchId, subjectId, fetchPage);
+  const { data, isLoading, isError, error, refetch } = useTopics(batchId, subjectId, fetchPage);
 
   useEffect(() => {
     if (!data) return;
@@ -148,7 +148,7 @@ function useAllTopics(batchId: string, subjectId: string) {
 
   const isLoadingMore = !done && (isLoading || fetchPage > 1);
 
-  return { allTopics, isLoading: isLoading && allTopics.length === 0, isLoadingMore, isError, done, refetch };
+  return { allTopics, isLoading: isLoading && allTopics.length === 0, isLoadingMore, isError, error, done, refetch };
 }
 
 export default function Subject() {
@@ -163,7 +163,7 @@ export default function Subject() {
   const fromMixName = decodeURIComponent(searchParams.get("fromMixName") ?? "");
 
   const { data: batchData } = useBatchDetails(batchId!);
-  const { allTopics, isLoading, isLoadingMore, isError, refetch } = useAllTopics(batchId!, subjectId!);
+  const { allTopics, isLoading, isLoadingMore, isError, error, refetch } = useAllTopics(batchId!, subjectId!);
 
   const batchName = batchData?.data.name || "Batch";
   const subjectName = batchData?.data.subjects.find(s => s._id === subjectId)?.subject || "Subject";
@@ -248,7 +248,9 @@ export default function Subject() {
           <AlertCircle className="w-12 h-12 text-destructive" />
           <h2 className="text-2xl font-bold">Failed to load topics</h2>
           <p className="text-muted-foreground max-w-md">
-            We couldn't retrieve the topics for this subject. Please check your connection and try again.
+            {error instanceof Error
+              ? error.message
+              : "We couldn't retrieve the topics for this subject. Please check your connection and try again."}
           </p>
           <Button onClick={() => refetch()} variant="outline">
             Retry Connection
