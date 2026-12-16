@@ -26,6 +26,68 @@ export async function getPwApiUrl() {
   }
 }
 
+/**
+ * Fetch the subject's topic pages server-side. The browser must not call the
+ * upstream PW worker directly: WebView/browser CORS and upstream edge headers
+ * otherwise make the same topic request fail on some clients.
+ */
+proxyRouter.get("/pw-topics", async (req, res) => {
+  const batchId = typeof req.query.batchId === "string" ? req.query.batchId.trim() : "";
+  const subjectId = typeof req.query.subjectId === "string" ? req.query.subjectId.trim() : "";
+  const page = Number(typeof req.query.page === "string" ? req.query.page : "1");
+
+  const validId = (value: string) =>
+    value.length > 0 && value.length <= 128 && /^[A-Za-z0-9_-]+$/.test(value);
+
+  if (!validId(batchId) || !validId(subjectId)) {
+    res.status(400).json({ success: false, error: "Invalid batch or subject identifier." });
+    return;
+  }
+  if (!Number.isInteger(page) || page < 1 || page > 50) {
+    res.status(400).json({ success: false, error: "Invalid topics page number." });
+    return;
+  }
+
+  try {
+    const pwApi = (await getPwApiUrl()).replace(/\\/+$/, "");
+    const upstreamUrl =
+      `${pwApi}/v2/batches/${encodeURIComponent(batchId)}/subject/${encodeURIComponent(subjectId)}/topics?page=${page}`;
+    const upstream = await fetch(upstreamUrl, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "PWX/1.0 (topic catalogue)",
+      },
+      signal: AbortSignal.timeout(12000),
+    });
+    const payload: any = await upstream.json().catch(() => null);
+
+    if (!upstream.ok) {
+      res.status(upstream.status >= 400 && upstream.status < 500 ? upstream.status : 502).json({
+        success: false,
+        error: `Topic service returned HTTP ${upstream.status}.`,
+      });
+      return;
+    }
+    if (!payload || payload.success === false || !Array.isArray(payload.data)) {
+      res.status(502).json({
+        success: false,
+        error: "Topic service returned an invalid response.",
+      });
+      return;
+    }
+
+    res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
+    res.json(payload);
+  } catch (error: any) {
+    const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+    req.log.error({ err: error, batchId, subjectId, page }, "PW topics proxy failed");
+    res.status(timedOut ? 504 : 502).json({
+      success: false,
+      error: timedOut ? "Topic service timed out. Please retry." : "Topic service is temporarily unavailable.",
+    });
+  }
+});
+
 const DEFAULT_PWMARCO_URL = "https://web.pwmarco.xyz";
 let cachedPwMarcoUrl = DEFAULT_PWMARCO_URL;
 let cachedPwMarcoAt = 0;
