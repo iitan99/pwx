@@ -49,7 +49,7 @@ proxyRouter.get("/pw-topics", async (req, res) => {
   }
 
   try {
-    const pwApi = (await getPwApiUrl()).replace(/\\/+$/, "");
+    const pwApi = (await getPwApiUrl()).replace(/\/+$/, "");
     const upstreamUrl =
       `${pwApi}/v2/batches/${encodeURIComponent(batchId)}/subject/${encodeURIComponent(subjectId)}/topics?page=${page}`;
     const upstream = await fetch(upstreamUrl, {
